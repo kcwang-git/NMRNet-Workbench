@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nmr-workbench"
+version = "0.1.0"
+description = "Linux-side Excel importer and local web console for NMR calculations"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "psutil>=6,<8",
+    "uvicorn[standard]>=0.34,<1",
+]
+
+[project.optional-dependencies]
+chem = ["rdkit>=2025.3"]
+
+[project.scripts]
+nmr-workbench = "nmr_workbench.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

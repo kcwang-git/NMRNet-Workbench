@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.runtime/
+.env
+*.env
+*.sqlite3*
+*.log
+/data/*
+!/data/10/
+/data/10/*
+!/data/10/10.xlsx
+/model/weights/liquid_all_fold_0/*
+!/model/weights/liquid_all_fold_0/SOURCE

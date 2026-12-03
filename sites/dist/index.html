@@ -1,0 +1,1702 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>核磁计算控制台</title>
+<link rel="stylesheet" href="/vendor/xterm.css" />
+<style>
+/* ============ 设计变量（方向A：浅色中性 · 墨青） ============ */
+:root{
+  --bg:#f6f6f4; --card:#fff; --line:#e9e9e6; --line-strong:#d4d4d0;
+  --text:#1c1f23; --text-2:#5b626b; --text-3:#9aa0a6;
+  --primary:#0f766e; --primary-strong:#115e59; --primary-weak:#f0fdfa; --primary-line:#99f6e4;
+  --amber:#9a6708; --amber-weak:#fdf6e3;
+  --red:#b91c1c; --red-weak:#fef2f2;
+  --neutral-weak:#f4f4f2;
+  --sidebar:#fbfbfa; --sidebar-hover:#f1f1ee;
+  --radius:12px; --radius-sm:8px;
+  --shadow:0 1px 2px rgba(28,31,35,.04);
+  --shadow-lg:0 12px 32px -12px rgba(28,31,35,.18);
+  --mono:"Cascadia Code",Consolas,"Courier New",monospace;
+  --sans:"Inter","PingFang SC","Noto Sans SC","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  color:var(--text);background:var(--bg);
+  font:14px/1.65 var(--sans);
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+::selection{background:#99f6e4}
+
+/* ============ 整体布局 ============ */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);height:100vh;overflow:hidden}
+
+/* ============ 侧边栏（浅色） ============ */
+.sidebar{background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;z-index:20}
+.brand{display:flex;align-items:center;gap:11px;padding:24px 20px 22px}
+.brand-name{color:var(--text);font-size:15px;font-weight:700;letter-spacing:.2px;line-height:1.3}
+.nav-group{padding:10px 16px 6px;font-size:11px;letter-spacing:1.2px;color:var(--text-3);text-transform:uppercase}
+.nav{display:flex;flex-direction:column;gap:3px;padding:0 12px}
+.nav-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:var(--radius-sm);font-size:13.5px;color:var(--text-2);transition:background .15s,color .15s;text-align:left;width:100%}
+.nav-item svg{width:18px;height:18px;flex:none}
+.nav-item:hover{background:var(--sidebar-hover);color:var(--text)}
+.nav-item.active{background:var(--primary-weak);color:var(--primary);font-weight:600}
+
+/* ============ 主区域 ============ */
+.main{min-width:0;min-height:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.topbar{
+  background:rgba(251,251,250,.88);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);min-height:64px;display:flex;align-items:center;gap:16px;
+  padding:10px 24px;position:sticky;top:0;z-index:15;flex-wrap:wrap;
+}
+.top-actions{display:flex;gap:10px;flex:1;min-width:0;flex-wrap:wrap}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:14px}
+.live-pill{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:999px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--primary);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(15,118,110,.35)}70%{box-shadow:0 0 0 7px rgba(15,118,110,0)}100%{box-shadow:0 0 0 0 rgba(15,118,110,0)}}
+.clock{font-family:var(--mono);font-size:13px;color:var(--text-2);min-width:76px;text-align:right}
+.logout-btn{height:30px;padding:0 10px;border:1px solid var(--line-strong);background:#fff;color:var(--text-2);font-size:12px;white-space:nowrap}
+.logout-btn:hover{border-color:var(--primary);color:var(--primary)}
+
+.content{padding:22px 24px;display:flex;flex-direction:column;gap:20px;flex:1;min-height:0}
+.page{display:none}
+.page.active{display:flex;flex-direction:column;gap:24px;flex:1;min-height:0}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ============ 卡片通用 ============ */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.card-head{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.card-head h2{margin:0;font-size:15px;font-weight:700}
+.card-head .hint{font-size:12px;color:var(--text-3)}
+.search-box{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line-strong);border-radius:8px;padding:0 11px;margin-left:auto;transition:border-color .15s,box-shadow .15s}
+.search-box:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+.search-box svg{width:15px;height:15px;color:var(--text-3);flex:none}
+.search-box input{border:0;outline:none;padding:7px 0;width:150px;font-size:13px;color:var(--text);background:transparent}
+.search-box input::placeholder{color:var(--text-3)}
+
+/* ============ 操作按钮 ============ */
+.op-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:0;border-radius:0;font-size:13px;font-weight:600;background:transparent;color:var(--text);transition:color .15s;white-space:nowrap}
+.op-btn svg{width:16px;height:16px}
+.op-btn:hover{background:transparent;color:var(--primary)}
+.op-btn:active{transform:translateY(0)}
+.op-btn.primary{background:transparent;color:var(--text)}
+.op-btn.primary:hover{background:transparent;color:var(--primary)}
+.op-btn.primary.stop-action,.op-btn.primary.stop-action:hover{color:#dc2626}
+.op-btn.active{background:var(--primary-weak);color:var(--primary)}
+
+/* ============ 数据表格 ============ */
+#page1 .content{min-height:0;overflow:hidden}
+.table-wrap{overflow:auto;flex:1;min-height:0}
+#page1 .card{flex:1;display:flex;flex-direction:column;min-height:0;border-radius:0}
+table{border-collapse:collapse}
+/* 任务表使用内容导向的固定比例：长文本省略，缩放时保持列宽稳定并允许横向滚动。 */
+#page1 table{width:100%;min-width:1050px;table-layout:fixed}
+#page1 col.col-task{width:5%}
+#page1 col.col-ref{width:4%}
+#page1 col.col-mol-id{width:8%}
+#page1 col.col-mol-file{width:9%}
+#page1 col.col-validation{width:8%}
+#page1 col.col-shifts{width:10%}
+#page1 col.col-result{width:9%}
+#page1 col.col-solvent{width:9%}
+#page1 col.col-submit-time{width:9%}
+#page1 col.col-elapsed{width:5%}
+#page1 col.col-log-file{width:6%}
+#page1 col.col-status{width:8%}
+#page1 th:nth-child(1),#page1 td:nth-child(1),
+#page1 th:nth-child(2),#page1 td:nth-child(2){padding-left:4px;padding-right:4px}
+thead th{background:#fafaf9;color:var(--text-2);font-size:12.5px;font-weight:600;padding:11px 10px;text-align:left;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap}
+tbody td{height:26px;padding:1px 10px;line-height:1.3;border-bottom:1px solid var(--line);border-right:1px solid var(--line);font-size:13.5px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+thead th:last-child,tbody td:last-child{border-right:0}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:var(--primary-weak)}
+.task-row{cursor:pointer}
+.task-row.selected{background:#e8f6f3}
+.task-row.selected td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
+.task-id-wrap{display:grid;grid-template-columns:13px minmax(0,1fr);align-items:center;justify-items:start;column-gap:7px;width:100%;text-align:left}
+.task-check{display:block;visibility:hidden;width:13px;height:13px;margin:0;accent-color:var(--primary);cursor:pointer;pointer-events:none}
+.task-number{display:block;text-align:left}
+#taskTable.batch-mode .task-check{visibility:visible;pointer-events:auto}
+.selection-summary{color:var(--primary);font-size:12px;white-space:nowrap}
+.cell-mono{font-family:var(--mono);font-size:12.5px;color:var(--text)}
+.cell-id{font-family:var(--mono);font-weight:700;color:var(--primary);font-size:14px}
+.muted{color:var(--text-3)}
+
+#page1 thead th,#page1 td{text-align:center}
+#page1 td:nth-child(1){text-align:left;padding-left:10px}
+.table-link{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;border:0;padding:0;background:none;font:inherit;color:var(--primary);text-decoration:underline;text-underline-offset:2px}
+.table-link:hover{color:var(--text)}
+.table-link[hidden],.op-btn[hidden]{display:none}
+.prediction-dialog{width:min(680px,calc(100% - 32px));max-height:85vh;padding:0;color:var(--text)}
+.prediction-dialog::backdrop{background:rgba(28,31,35,.32)}
+.prediction-dialog .shift-log{max-height:60vh;overflow:auto;margin:0;padding:12px 20px;font:13px/1.55 var(--mono)}
+.prediction-dialog .card-head{flex-wrap:wrap}
+.prediction-dialog .card-head .op-btn:last-child{margin-left:auto}
+.prediction-dialog .result-message{margin:12px 20px;color:var(--text-2)}
+
+/* 状态徽章（降饱和 · 浅底深字） */
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:1.35}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.badge.running{background:#ffedd5;color:#ea580c}
+.badge.done{background:#d1fae5;color:#059669}
+.badge.waiting{background:#e5e7eb;color:#4b5563}
+.badge.stopped{background:#ede9fe;color:#7c3aed}
+.badge.error{background:#fee2e2;color:#dc2626}
+.badge.running::before{animation:pulse 1.4s infinite}
+
+/* ============ 页面2 监控 ============ */
+#page2 .content{min-height:0;overflow:hidden}
+.mon-grid{--monitor-left:44%;display:grid;grid-template-columns:minmax(360px,var(--monitor-left)) 10px minmax(360px,1fr);gap:0;align-items:stretch;flex:1;min-height:0;padding-right:12px}
+.mon-col{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
+.mon-grid>.mon-col:first-child{padding-right:8px;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding-bottom:12px}
+.mon-grid>.mon-col:first-child>*{flex-shrink:0}
+.mon-grid>.console-col{padding-left:8px}
+.mon-col.console-col{height:100%}
+.monitor-resizer{position:relative;min-height:0;cursor:col-resize;touch-action:none;outline:none}
+.monitor-resizer::before{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:#d9dedf;transition:background .15s,width .15s,left .15s}
+.monitor-resizer:hover::before,.monitor-resizer:focus-visible::before,.monitor-resizer.dragging::before{left:3px;width:4px;background:var(--primary)}
+body.resizing-monitor{cursor:col-resize;user-select:none}
+body.resizing-monitor *{cursor:col-resize!important}
+
+.status-table-wrap{max-height:265px}
+.status-table{width:100%;min-width:520px;table-layout:fixed}
+.status-table th,.status-table td{text-align:center;padding-left:6px;padding-right:6px}
+.status-table th{position:sticky;top:0;z-index:1}
+.status-table .task-column{width:54px}
+.status-table tbody td:nth-child(3){text-align:left;padding-left:12px}
+.status-table .id-column{width:20%}
+.status-table .time-column{width:108px}
+.status-table .task-reason{margin-left:6px;color:var(--text-2)}
+.status-filter{font:inherit;color:var(--text);border:1px solid var(--line-strong);background:#fff;padding:3px 6px}
+
+/* 资源卡片 */
+.res-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:16px}
+.res-card{border:1px solid var(--line);border-radius:var(--radius);padding:16px;background:#fff}
+#page2 .card,#page2 .res-card,#page2 .terminal{border-radius:0}
+.res-card h3{margin:0 0 12px;font-size:13px;color:var(--text-2);display:flex;align-items:center;gap:8px;font-weight:700}
+.res-card h3 svg{width:16px;height:16px;color:var(--primary)}
+.res-row{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--text-2);margin-bottom:6px}
+.res-row b{font-family:var(--mono);color:var(--text);font-weight:600}
+.unit{font-size:12.5px;color:var(--text-2);font-weight:600;margin-left:2px}
+.gpu-description{margin:0 0 10px;font-size:12.5px;color:var(--text-2)}
+.gpu-device+.gpu-device{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.resource-value{min-width:0;overflow-wrap:anywhere;text-align:right}
+.res-row{gap:10px}
+.res-row>span{flex-shrink:0}
+.model-status-card .res-row{margin:0;padding:9px 18px;border-bottom:1px solid var(--line)}
+#startCalcBtn:disabled{opacity:.5;cursor:not-allowed}
+
+/* CPU 和 GPU 仪表 */
+.runtime-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;align-items:start}
+.runtime-cards .gauge-wrap{gap:16px;padding:16px}
+.runtime-cards .gauge-info{min-width:min(100%,145px)}
+.runtime-cards .gauge-info .r{gap:8px}
+.runtime-cards .gauge-info .r>span{flex-shrink:0}
+.runtime-cards .gpu-gauge-fg{stroke:var(--primary)}
+.gpu-runtime-device+.gpu-runtime-device{border-top:1px solid var(--line)}
+.gauge-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:20px;padding:20px}
+.gauge{position:relative;width:148px;height:148px;flex:none}
+.gauge svg{transform:rotate(-90deg)}
+.gauge-bg{fill:none;stroke:var(--neutral-weak);stroke-width:12}
+.gauge-fg{fill:none;stroke:url(#gaugeGrad);stroke-width:12;stroke-linecap:round;stroke-dasharray:377;stroke-dashoffset:377;transition:stroke-dashoffset .3s ease-out}
+.gauge-text{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge-text b{font-size:30px;font-family:var(--mono);font-weight:700;line-height:1}
+.gauge-text span{font-size:11.5px;color:var(--text-3);margin-top:4px}
+.gauge-info{flex:1;min-width:220px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--text-2)}
+.gauge-info .r{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding-bottom:7px}
+.gauge-info .r b{font-family:var(--mono);color:var(--text)}
+
+/* 日志与本地终端 */
+.terminal{background:#fff;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow)}
+.console-panel{display:flex;flex-direction:column;flex:1;min-height:0;height:100%}
+.term-bar{display:flex;align-items:center;gap:7px;height:50px;min-height:50px;padding:0 15px;background:#f8f9fa;border-bottom:1px solid #dfe3e5;flex:none;overflow:hidden}
+.term-bar i{width:11px;height:11px;border-radius:50%}
+.term-bar .r{background:#ff5f57}.term-bar .y{background:#febc2e}.term-bar .g{background:#20b86a}
+.term-bar>span{flex:1 1 auto;min-width:0;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px;color:#30363b}
+.log-controls{flex:0 0 auto;margin-left:auto;display:flex;align-items:center;height:28px;min-width:0}
+.log-live,.log-open{height:28px;border:1px solid #d6dbde;background:#fff;color:#30363b;font:12px var(--mono);padding:0 9px;white-space:nowrap}
+.log-live{border-right:0}
+.log-live::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;background:#8a969d;border-radius:50%}
+.log-live.active{color:#087f6e}
+.log-live.active::before{background:#10a88b;box-shadow:0 0 0 3px rgba(16,168,139,.12)}
+.log-live:hover,.log-open:hover{background:#f2f5f5;color:#202629}
+.log-search-box{position:relative;flex:0 0 clamp(190px,18vw,240px);width:clamp(190px,18vw,240px);height:28px}
+.log-search{width:100%;height:28px;border:1px solid #d6dbde;background:#fff;color:#202629;font:12px var(--mono);padding:0 25px 0 9px;outline:none}
+.log-search:focus{border-color:#159889}
+.log-search::placeholder{color:#8a959c;opacity:1}
+.log-suggestions{position:absolute;z-index:40;top:32px;left:0;right:0;max-height:256px;overflow:auto;border:1px solid #d6dbde;background:#fff;box-shadow:0 12px 26px rgba(32,38,41,.16)}
+.log-suggestions[hidden]{display:none}
+.log-suggestion{display:block;width:100%;padding:9px 10px;border:0;border-bottom:1px solid #e3e6e8;background:#fff;color:#202629;text-align:left;cursor:pointer;font-family:var(--mono)}
+.log-suggestion:last-child{border-bottom:0}
+.log-suggestion:hover,.log-suggestion.selected{background:#edf7f5;color:#132f2b}
+.log-suggestion .log-suggestion-file{display:block;overflow:hidden;color:#202629;font-size:12.5px;font-weight:500;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
+.log-suggestion:hover .log-suggestion-file,.log-suggestion.selected .log-suggestion-file{color:#132f2b}
+.log-suggestion-empty{padding:9px 10px;color:#78848b;font:12px var(--mono);white-space:nowrap}
+.log-suggestions::-webkit-scrollbar{width:7px}
+.log-suggestions::-webkit-scrollbar-track{background:#f7f8f8}
+.log-suggestions::-webkit-scrollbar-thumb{background:#c5cbce}
+.log-open{border-left:0}
+.log-controls button:disabled,.log-search:disabled{opacity:.45;cursor:not-allowed}
+.console-view{position:relative;flex:1;min-height:0;background:#fff}
+.term-body{position:absolute;inset:0;margin:0;font-family:var(--mono);font-size:13.5px;line-height:1.7;padding:14px 16px;overflow:auto;color:#202629;white-space:pre-wrap;word-break:break-word;cursor:text;outline:none;user-select:text!important;-webkit-user-select:text!important}
+.term-body.log-idle{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--text-3);cursor:default;letter-spacing:.02em}
+.term-body::selection,.term-body *::selection{background:#bfe9e3;color:#102a26}
+.term-body::-webkit-scrollbar{width:8px}
+.term-body::-webkit-scrollbar-thumb{background:#c4cace;border-radius:4px}
+.terminal-views{position:absolute;inset:0}
+.terminal-view{position:absolute;inset:0;padding:14px 10px 16px;display:none;overflow:hidden}
+.terminal-view.active{display:block}
+.terminal-view .xterm{height:100%;padding:0}
+.terminal-view .xterm-screen{margin:0}
+.terminal-view .xterm-viewport{background:#fff!important;scrollbar-width:thin;scrollbar-color:#bdc5c9 transparent}
+.terminal-view .xterm-viewport::-webkit-scrollbar{width:6px;height:6px}
+.terminal-view .xterm-viewport::-webkit-scrollbar-track{background:transparent}
+.terminal-view .xterm-viewport::-webkit-scrollbar-thumb{background:#bdc5c9;border-radius:0}
+.terminal-view .xterm-viewport::-webkit-scrollbar-thumb:hover{background:#98a3a9}
+.console-tabs{height:42px;display:flex;align-items:stretch;gap:0;background:#f8f9fa;border-top:1px solid #dfe3e5;flex:none;min-width:0}
+.console-tab-list{display:flex;min-width:0;overflow-x:auto}
+.console-tab{display:inline-flex;align-items:center;gap:8px;padding:0 14px;border-right:1px solid #dfe3e5;color:#4a555b;background:#f8f9fa;font:12px var(--mono);white-space:nowrap}
+.console-tab:hover{background:#eef2f2;color:#202629}
+.console-tab.active{background:#fff;color:#202629;box-shadow:inset 0 2px 0 #159889}
+.console-tab-close{font:14px/1 var(--sans);color:#7d898f;padding:2px 0}
+.console-tab-close:hover{color:#ff7b72}
+.terminal-add{width:44px;flex:none;border-right:1px solid #dfe3e5;color:#66737a;font:22px/1 var(--sans)}
+.terminal-add:hover{background:#eef2f2;color:#202629}
+.terminal-add:disabled{opacity:.35;cursor:not-allowed}
+.console-message{align-self:center;margin-left:auto;padding:0 12px;color:#d99a4e;font:11px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ============ 分页器（极简纯数字） ============ */
+.pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line);flex:none}
+.pg-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--line-strong);background:#fff;display:flex;align-items:center;justify-content:center;color:var(--text-2);transition:all .15s}
+.pg-btn:hover:not(:disabled){background:var(--neutral-weak);border-color:var(--text-3)}
+.pg-btn:disabled{opacity:.4;cursor:default}
+.pg-btn svg{width:15px;height:15px}
+.pg-jump{width:90px;height:30px;border:1px solid var(--line-strong);border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:4px;font-family:var(--mono);font-size:13px;color:var(--text);transition:border-color .15s,box-shadow .15s}
+.pg-jump:focus-within{border-color:var(--text);box-shadow:0 0 0 3px rgba(28,31,35,.1)}
+.pg-current{width:30px;min-width:0;border:0;padding:0;background:transparent;color:var(--text);font:inherit;text-align:right;outline:none}
+.pg-current::selection{background:#d9efeb;color:var(--text)}
+.pg-separator,.pg-total{flex:none;color:var(--text-2);user-select:none}
+
+/* ============ 响应式 ============ */
+@media(max-width:1200px){.mon-grid{grid-template-columns:minmax(0,1fr);overflow-y:auto}.mon-grid>.mon-col:first-child,.mon-grid>.console-col{padding:0;overflow:visible}.monitor-resizer{display:none}.mon-col.console-col{min-height:560px;flex:none}}
+@media(max-width:820px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:fixed;left:-240px;transition:left .25s;width:232px;box-shadow:var(--shadow-lg)}
+  .sidebar.open{left:0}
+  .content{padding:16px}
+  .res-cards{grid-template-columns:1fr}
+  .topbar{padding:10px 16px}
+}
+#page1 .card-head{flex-wrap:wrap}
+#taskActionNotice{max-width:36ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modelErrorRow[hidden]{display:none}
+#modelError{min-width:0;flex-shrink:1;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ 侧边导航 ============ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-name">NMR Workbench</div>
+    </div>
+    <div class="nav-group">工作区</div>
+    <nav class="nav">
+      <button class="nav-item active" data-page="page1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        任务列表
+      </button>
+      <button class="nav-item" data-page="page2">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+        后台监控
+      </button>
+    </nav>
+  </aside>
+
+  <!-- ============ 主区域 ============ -->
+  <div class="main">
+    <header class="topbar">
+      <div class="top-actions" id="topActions">
+        <button class="op-btn" id="importBtn" title="扫描文献文件夹并同步任务列表">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+          任务导入
+        </button>
+        <button class="op-btn" id="extractMolBtn" type="button" title="从工作簿提取所选分子的 MOL">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H5v18h14V9z"/><path d="M13 3v6h6M12 11v6m-3-3 3 3 3-3"/></svg>
+          提取 MOL
+        </button>
+        <button class="op-btn" id="batchModeBtn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          批量处理
+        </button>
+        <button class="op-btn primary" id="startCalcBtn" type="button" disabled title="等待 NMRNet 模型加载">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="calcActionShape" fill="currentColor" d="M6 4l14 8-14 8z"/></svg>
+          预测核磁
+        </button>
+      </div>
+      <div class="topbar-right" style="margin-left:auto">
+        <span class="live-pill"><span class="live-dot"></span>计算节点运行中</span>
+        <span class="clock" id="clock">--:--:--</span>
+        <button class="logout-btn" id="logoutBtn" type="button">退出登录</button>
+      </div>
+    </header>
+
+    <!-- ========== 页面1：任务列表 ========== -->
+    <section id="page1" class="page active">
+      <div class="content" style="padding:0">
+
+        <!-- 任务表格 -->
+        <div class="card">
+          <div class="card-head">
+            <h2>任务列表</h2>
+            <span class="hint" id="taskCount">共 0 个任务</span>
+            <span class="selection-summary" id="selectionSummary"></span>
+            <span class="hint" id="taskActionNotice" role="status"></span>
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" id="molSearch" placeholder="搜索 MOL ID">
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table id="taskTable">
+              <colgroup>
+                <col class="col-task"><col class="col-ref"><col class="col-mol-id"><col class="col-mol-file">
+                <col class="col-validation"><col class="col-shifts"><col class="col-shifts"><col class="col-result"><col class="col-solvent">
+                <col class="col-submit-time"><col class="col-elapsed"><col class="col-log-file"><col class="col-status">
+              </colgroup>
+              <thead><tr><th>Task</th><th>Ref</th><th>MOL ID</th><th>MOL_FILE</th><th>结构校验</th><th>1H</th><th>13C</th><th>完整结果</th><th>溶剂</th><th>Submit Time</th><th>Elapsed</th><th>日志</th><th>状态</th></tr></thead>
+              <tbody id="taskBody"></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <button class="pg-btn" id="pgPrev" aria-label="上一页">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <label class="pg-jump">
+              <input class="pg-current" id="pgPageInput" type="text" inputmode="numeric" maxlength="4" value="1" aria-label="跳转到页码">
+              <span class="pg-separator" aria-hidden="true">/</span><span class="pg-total" id="pgTotalPages">1</span>
+            </label>
+            <button class="pg-btn" id="pgNext" aria-label="下一页">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 页面2：后台监控 ========== -->
+    <section id="page2" class="page">
+      <div class="content" style="padding:0">
+        <div class="mon-grid">
+          <div class="mon-col">
+            <div class="card">
+              <div class="card-head"><h2>系统运行状态</h2></div>
+              <div class="model-status-card">
+                <div class="res-row"><span>模型状态</span><b id="modelStatus">等待模型启动</b></div>
+                <div class="res-row" id="modelErrorRow" hidden><span id="modelError"></span><button class="op-btn" id="reloadModel" type="button">检查模型文件</button></div>
+                <div class="res-row">
+                  <label for="systemStatusFilter">任务筛选</label>
+                  <select id="systemStatusFilter" class="status-filter">
+                    <option value="all">全部</option>
+                    <option value="active">运行及排队</option>
+                    <option value="attention">待处理</option>
+                    <option value="completed">已完成</option>
+                  </select>
+                </div>
+              </div>
+              <div class="table-wrap status-table-wrap">
+                <table class="status-table">
+                  <colgroup><col class="task-column"><col class="id-column"><col><col class="time-column"></colgroup>
+                  <thead><tr><th>Task</th><th>分子编号</th><th>状态</th><th>用时</th></tr></thead>
+                  <tbody id="systemStatusBody"><tr><td colspan="4" class="muted">暂无任务记录</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="res-cards">
+              <div class="res-card">
+                <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>CPU资源</h3>
+                <div class="res-row"><span>型号</span><b class="resource-value" id="cpuModel">未提供</b></div>
+                <div class="res-row"><span>逻辑线程</span><b id="logicalCoreCount"></b></div>
+                <div class="res-row"><span>物理核心</span><b id="physicalCoreCount"></b></div>
+                <div class="res-row"><span>运行线程</span><b id="runningThreadCount"></b></div>
+              </div>
+              <div class="res-card">
+                <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14"/><path d="M6 18h12"/><path d="M9 7h6M9 11h6"/></svg>内存资源</h3>
+                <div class="res-row"><span>总内存</span><b id="memoryTotal"></b></div>
+                <div class="res-row"><span>当前可用</span><b id="memoryAvailable"></b></div>
+                <div class="res-row"><span>当前已用</span><b id="memoryUsed"></b></div>
+              </div>
+              <div class="res-card">
+                <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="1"/><circle cx="9" cy="12" r="3"/><path d="M15 10h4m-4 4h4"/></svg>GPU 资源</h3>
+                <div id="gpuDevices"><p class="gpu-description">等待后台提供 GPU 数据</p></div>
+              </div>
+            </div>
+
+            <div class="card model-status-card">
+              <div class="card-head"><h2>推理配置</h2></div>
+              <div class="res-row"><span>模型</span><b class="resource-value" id="predictionModel">未提供</b></div>
+              <div class="res-row"><span>推理设备</span><b class="resource-value" id="predictionDevice">未提供</b></div>
+              <div class="res-row"><span>精度</span><b class="resource-value" id="predictionPrecision">未提供</b></div>
+              <div class="res-row"><span>CPU 结构准备并发数</span><b class="resource-value" id="preparationWorkers">未提供</b></div>
+              <div class="res-row"><span>GPU 批大小</span><b class="resource-value" id="predictionBatchSize">未提供</b></div>
+            </div>
+
+            <div class="runtime-cards">
+              <div class="card">
+                <div class="card-head"><h2>CPU 运行情况</h2></div>
+                <div class="gauge-wrap">
+                  <div class="gauge">
+                    <svg width="148" height="148" viewBox="0 0 148 148">
+                      <defs><linearGradient id="gaugeGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#0f766e"/></linearGradient></defs>
+                      <circle class="gauge-bg" cx="74" cy="74" r="60"/>
+                      <circle class="gauge-fg" id="gaugeFg" cx="74" cy="74" r="60"/>
+                    </svg>
+                    <div class="gauge-text"><b id="gaugeNum">—%</b><span>CPU 利用率</span></div>
+                  </div>
+                  <div class="gauge-info">
+                    <div class="r"><span>运行进程</span><b id="processCount">0</b></div>
+                    <div class="r"><span>推理进程 PID</span><b id="predictionWorker">—</b></div>
+                    <div class="r"><span>核心频率</span><b id="cpuFrequency"></b></div>
+                    <div class="r"><span>运行温度</span><b id="cpuTemperature"></b></div>
+                  </div>
+                </div>
+              </div>
+              <div class="card" id="gpuRuntimeCard">
+                <div class="card-head"><h2>GPU 运行情况</h2></div>
+                <div id="gpuRuntimeDevices"></div>
+                <template id="gpuRuntimeTemplate">
+                  <div class="gauge-wrap gpu-runtime-device">
+                    <div class="gauge">
+                      <svg width="148" height="148" viewBox="0 0 148 148" aria-hidden="true">
+                        <circle class="gauge-bg" cx="74" cy="74" r="60"/>
+                        <circle class="gauge-fg gpu-gauge-fg" cx="74" cy="74" r="60"/>
+                      </svg>
+                      <div class="gauge-text"><b data-metric="utilization">—</b><span>GPU 利用率</span></div>
+                    </div>
+                    <div class="gauge-info">
+                      <div class="r"><span>显卡</span><b class="resource-value" data-metric="name">—</b></div>
+                      <div class="r"><span>显存</span><b class="resource-value" data-metric="memory">—</b></div>
+                      <div class="r"><span>运行温度</span><b data-metric="temperature">—</b></div>
+                      <div class="r"><span>整卡功耗</span><b data-metric="power">—</b></div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <div class="monitor-resizer" id="monitorResizer" role="separator" aria-label="调整监控区与终端宽度" aria-orientation="vertical" tabindex="0" title="拖动调整终端宽度；双击恢复默认"></div>
+
+          <div class="mon-col console-col">
+            <div class="terminal console-panel">
+              <div class="term-bar">
+                <i class="r"></i><i class="y"></i><i class="g"></i>
+                <span id="consoleTitle">日志 — 等待任务</span>
+                <div class="log-controls" id="logControls">
+                  <button class="log-live active" id="followRunningLog" type="button" title="自动跟踪计算进程当前写入的日志">当前运行</button>
+                  <div class="log-search-box" id="logSearchBox">
+                    <input class="log-search" id="logSearch" type="search" autocomplete="off" placeholder="输入 MOL ID / 日志文件名" aria-label="输入 MOL ID 或日志文件名" aria-autocomplete="list" aria-controls="logSuggestions" aria-expanded="false">
+                    <div class="log-suggestions" id="logSuggestions" role="listbox" hidden></div>
+                  </div>
+                  <button class="log-open" id="openLog" type="button">查看</button>
+                </div>
+              </div>
+              <div class="console-view" id="consoleView">
+                <pre class="term-body log-idle" id="logView" tabindex="0" aria-label="日志输出，可选择并复制">NMR WORKBENCH
+
+◇
+等待计算任务
+
+启动任务后将自动显示当前运行日志
+历史日志可通过右上角搜索框查看</pre>
+                <div class="terminal-views" id="terminalViews"></div>
+              </div>
+              <div class="console-tabs">
+                <button class="console-tab active" id="logTab" type="button">日志</button>
+                <div class="console-tab-list" id="terminalTabList"></div>
+                <button class="terminal-add" id="addTerminal" type="button" title="新建本地终端" aria-label="新建本地终端">＋</button>
+                <span class="console-message" id="consoleMessage"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog id="predictionDialog" class="card prediction-dialog" aria-labelledby="predictionTitle">
+  <div class="card-head">
+    <h2 id="predictionTitle"></h2>
+    <a class="table-link" id="downloadPrediction" hidden>下载日志</a>
+    <button class="op-btn" id="rerunPrediction" type="button" hidden>重新预测</button>
+    <form method="dialog"><button class="op-btn" type="submit">关闭</button></form>
+  </div>
+  <p class="result-message" id="predictionMessage" role="status" hidden></p>
+  <pre class="shift-log" id="predictionLog" aria-label="化学位移（ppm）" hidden></pre>
+</dialog>
+
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script>
+/* ---------- Tab 切换 ---------- */
+const navItems=document.querySelectorAll('.nav-item'),pages=document.querySelectorAll('.page');
+navItems.forEach(item=>item.addEventListener('click',()=>{
+  navItems.forEach(x=>x.classList.remove('active'));
+  pages.forEach(x=>x.classList.remove('active'));
+  item.classList.add('active');
+  document.getElementById(item.dataset.page).classList.add('active');
+  document.getElementById('topActions').style.display=item.dataset.page==='page1'?'flex':'none';
+  if(item.dataset.page==='page2')requestAnimationFrame(()=>{runMonAnim();refreshSystemMetrics()});
+}));
+
+/* ---------- MOL ID 实时搜索过滤 ---------- */
+/* ---------- 分页 + 一屏等高铺满 ---------- */
+const molSearch=document.getElementById("molSearch");
+const tbody=document.getElementById("taskBody");
+const tableWrap=document.querySelector("#page1 .table-wrap");
+const pgPageInput=document.getElementById("pgPageInput");
+const pgTotalPages=document.getElementById("pgTotalPages");
+let pageJumpTimer=null;
+const importBtn=document.getElementById("importBtn");
+const taskCount=document.getElementById("taskCount");
+const taskTable=document.getElementById("taskTable");
+const batchModeBtn=document.getElementById("batchModeBtn");
+const selectionSummary=document.getElementById("selectionSummary");
+const PAGE_SIZE=25;
+const EMPTY_HTML="<tr>"+"<td></td>".repeat(taskTable.tHead.rows[0].cells.length)+"</tr>";
+let dataRows=Array.from(tbody.querySelectorAll("tr"));
+let query="";
+let curPage=1;
+let tasksLoaded=false;
+let batchMode=false;
+let singleSelectedKey="";
+const batchSelectedKeys=new Set();
+let taskLookup=new Map();
+function taskKey(task){return `${task.ref_id}\u241f${task.molecule_id}`}
+function activeSelectionKeys(){
+  return batchMode?[...batchSelectedKeys]:(singleSelectedKey?[singleSelectedKey]:[]);
+}
+function taskPayload(keys){
+  return keys.map(key=>taskLookup.get(key)).filter(Boolean).map(task=>({
+    ref_id:String(task.ref_id),molecule_id:String(task.molecule_id)
+  }));
+}
+function selectedTaskPayload(){
+  return taskPayload(activeSelectionKeys());
+}
+function predictionTaskPayload(){
+  const selected=activeSelectionKeys();
+  return taskPayload(selected.length?selected:matchedRows().map(row=>row.dataset.taskKey));
+}
+function updateSelectionUi(){
+  const active=new Set(activeSelectionKeys());
+  dataRows.forEach(row=>{
+    const selected=active.has(row.dataset.taskKey);
+    row.classList.toggle('selected',selected);
+    const checkbox=row.querySelector('.task-check');
+    if(checkbox)checkbox.checked=batchSelectedKeys.has(row.dataset.taskKey);
+  });
+  taskTable.classList.toggle('batch-mode',batchMode);
+  batchModeBtn.classList.toggle('active',batchMode);
+  batchModeBtn.setAttribute('aria-pressed',String(batchMode));
+  batchModeBtn.lastChild.textContent=batchMode?' 退出批量':' 批量处理';
+  const count=active.size;
+  selectionSummary.textContent=count?`已选择 ${count} 个任务`:batchMode?'未勾选时按列表顺序预测':'';
+}
+function pageSize(){return PAGE_SIZE}
+function matchedRows(){
+  return dataRows.filter(r=>{
+    const v=r.children[2].textContent.trim().toLowerCase();
+    return query===""||v.includes(query);
+  });
+}
+function totalPageCount(){return Math.max(1,Math.ceil(matchedRows().length/pageSize()))}
+function restoreListState(){
+  const params=new URLSearchParams(location.search);
+  const page=Number(params.get('page'));
+  curPage=Number.isSafeInteger(page)&&page>0?page:1;
+  molSearch.value=params.get('q')||'';
+  query=molSearch.value.trim().toLowerCase();
+}
+function updateListUrl(historyMode){
+  const url=new URL(location.href);
+  if(curPage>1)url.searchParams.set('page',String(curPage));
+  else url.searchParams.delete('page');
+  const search=molSearch.value.trim();
+  if(search)url.searchParams.set('q',search);
+  else url.searchParams.delete('q');
+  if(url.href===location.href)return;
+  if(historyMode==='push')history.pushState(history.state,'',url);
+  else history.replaceState(history.state,'',url);
+}
+function buildRows(historyMode='replace'){
+  if(!tasksLoaded)return;
+  const size=pageSize();
+  const totalPages=totalPageCount();
+  if(curPage>totalPages)curPage=totalPages;
+  if(curPage<1)curPage=1;
+  const start=(curPage-1)*size;
+  const pageRows=matchedRows().slice(start,start+size);
+  tbody.innerHTML="";
+  pageRows.forEach(r=>tbody.appendChild(r));
+  const add=size-pageRows.length;
+  for(let i=0;i<add;i++)tbody.insertAdjacentHTML("beforeend",EMPTY_HTML);
+  pgPageInput.value=String(curPage);
+  pgTotalPages.textContent=String(totalPages);
+  document.getElementById("pgPrev").disabled=curPage===1;
+  document.getElementById("pgNext").disabled=curPage===totalPages;
+  updateSelectionUi();
+  updateListUrl(historyMode);
+}
+function goPage(p){
+  if(!tasksLoaded||p<1||p>totalPageCount()||p===curPage)return;
+  curPage=p;buildRows('push');
+}
+function applyJump(){
+  const n=parseInt(pgPageInput.value,10);
+  const tp=totalPageCount();
+  if(!isNaN(n)&&n>=1&&n<=tp&&n!==curPage)goPage(n);
+  else if(tasksLoaded)pgPageInput.value=String(curPage);
+}
+molSearch.addEventListener("input",()=>{query=molSearch.value.trim().toLowerCase();curPage=1;buildRows()});
+let rsz;window.addEventListener("resize",()=>{clearTimeout(rsz);rsz=setTimeout(buildRows,100)});
+document.getElementById("pgPrev").addEventListener("click",()=>goPage(curPage-1));
+document.getElementById("pgNext").addEventListener("click",()=>goPage(curPage+1));
+pgPageInput.addEventListener("focus",()=>pgPageInput.select());
+pgPageInput.addEventListener("input",()=>{
+  pgPageInput.value=pgPageInput.value.replace(/\D/g,"");
+  clearTimeout(pageJumpTimer);
+  pageJumpTimer=setTimeout(applyJump,450);
+});
+pgPageInput.addEventListener("keydown",e=>{
+  if(e.key==="Enter"){
+    clearTimeout(pageJumpTimer);applyJump();pgPageInput.blur();
+  }
+});
+pgPageInput.addEventListener("blur",()=>{clearTimeout(pageJumpTimer);applyJump()});
+restoreListState();
+window.addEventListener('popstate',()=>{
+  clearTimeout(pageJumpTimer);
+  restoreListState();
+  buildRows();
+});
+
+function fileName(path){return path?path.split(/[\\/]/).pop():""}
+function addCell(row,text,cls="cell-mono"){
+  const cell=document.createElement("td");
+  cell.textContent=text??"";
+  if(cls)cell.className=cls;
+  row.appendChild(cell);
+}
+function validationBadge(task){
+  if(!task.mol_path||task.mol_missing||task.import_status==='failed')return ['error','缺少结构'];
+  if(task.validation_status==='needs_review')return ['error','待核对'];
+  if(task.validation_status==='matched')return ['done','已核对'];
+  return ['waiting','未校验'];
+}
+function statusBadge(task){
+  const job=task.nmrnet;
+  if(job?.status==='failed')return ['error','预测失败'];
+  if(job?.status==='stopped'||job?.status==='cancelled')return ['stopped','已停止'];
+  if(job?.status==='queued')return ['waiting','排队中'];
+  if(job?.status==='preparing')return ['running','准备结构'];
+  if(job?.status==='running')return ['running',job.stage||'GPU 推理'];
+  if(!task.mol_path||task.mol_missing||task.import_status==='failed')return ['error','缺少结构'];
+  if(task.validation_status==='needs_review')return ['error','待核对'];
+  if(job?.stale)return ['waiting','结果已过期'];
+  if(job?.result_available)return ['done','已完成'];
+  return ['waiting','待预测'];
+}
+function addBadge(row,[kind,label],title=''){
+  const cell=document.createElement('td'),badge=document.createElement('span');
+  badge.className=`badge ${kind}`;
+  badge.textContent=label;
+  badge.title=title;
+  cell.appendChild(badge);
+  row.appendChild(cell);
+}
+function addPredictionCell(row,task,kind){
+  const complete=kind==='out';
+  const job=task.nmrnet;
+  const filename=complete ? job?.result_out : job?.result_logs?.[kind];
+  if(!filename){addCell(row,'');return}
+  const cell=document.createElement('td'),button=document.createElement('button');
+  cell.className='cell-mono';
+  button.type='button';
+  button.className='table-link';
+  button.textContent=filename;
+  button.setAttribute('aria-label',`查看 ${task.molecule_id} 的${complete?'完整结果':` ${kind} 预测`}`);
+  button.title=filename;
+  button.addEventListener('click',()=>openPrediction(task,kind,filename));
+  cell.appendChild(button);
+  row.appendChild(cell);
+}
+function rowFromTask(task,index){
+  const row=document.createElement("tr");
+  const key=taskKey(task);
+  row.className='task-row';
+  row.dataset.taskKey=key;
+  const importReady=task.import_status!=="failed"&&Boolean(task.mol_path)&&!task.mol_missing;
+  const job=task.nmrnet;
+  const taskCell=document.createElement('td');
+  taskCell.className='cell-id';
+  const taskWrap=document.createElement('span');
+  taskWrap.className='task-id-wrap';
+  const checkbox=document.createElement('input');
+  checkbox.type='checkbox';checkbox.className='task-check';checkbox.setAttribute('aria-label',`选择任务 ${task.molecule_id}`);
+  const taskNumber=document.createElement('span');taskNumber.className='task-number';taskNumber.textContent=String(index+1);
+  taskWrap.append(checkbox,taskNumber);taskCell.appendChild(taskWrap);row.appendChild(taskCell);
+  addCell(row,task.ref_id);
+  addCell(row,task.molecule_id);
+  addCell(row,importReady&&task.validation_status!=='needs_review'?fileName(task.mol_path):'');
+  addBadge(row,validationBadge(task),task.issue||'');
+  addPredictionCell(row,task,'1H');
+  addPredictionCell(row,task,'13C');
+  addPredictionCell(row,task,'out');
+  const protonSolvent=task.proton_solvent||"";
+  const carbonSolvent=task.carbon_solvent||"";
+  let solventText='';
+  if(importReady){
+    solventText=protonSolvent===carbonSolvent
+      ?protonSolvent||task.solvent||''
+      :[protonSolvent&&`¹H ${protonSolvent}`,carbonSolvent&&`¹³C ${carbonSolvent}`].filter(Boolean).join(' · ');
+  }
+  addCell(row,solventText);
+  row.lastChild.title=solventText;
+  const submitTime=taskTimestamp(job?.started_at);
+  addCell(row,submitTime);
+  row.lastChild.title=submitTime;
+  addCell(row,durationText(job?.started_at,job?.finished_at));
+  if(job?.log_path){
+    const cell=document.createElement('td'),button=document.createElement('button');
+    button.type='button';
+    button.className='table-link';
+    button.textContent='查看';
+    button.setAttribute('aria-label',`查看 ${task.molecule_id} 的日志`);
+    button.addEventListener('click',async()=>{
+      document.querySelector('[data-page="page2"]').click();
+      logTab.click();
+      await refreshLogFiles();
+      const log=knownLogs.find(item=>item.path===job.log_path);
+      if(log)await chooseLogSuggestion(log);
+      else setConsoleMessage('找不到该分子的日志');
+    });
+    cell.appendChild(button);
+    row.appendChild(cell);
+  }else addCell(row,'');
+  addBadge(row,statusBadge(task),job?.message||task.issue||'');
+  checkbox.addEventListener('click',event=>{
+    event.stopPropagation();
+    if(checkbox.checked)batchSelectedKeys.add(key);else batchSelectedKeys.delete(key);
+    updateSelectionUi();
+  });
+  row.addEventListener('click',event=>{
+    if(event.target.closest('button,input,a'))return;
+    if(batchMode){
+      if(batchSelectedKeys.has(key))batchSelectedKeys.delete(key);else batchSelectedKeys.add(key);
+    }else{
+      singleSelectedKey=singleSelectedKey===key?'':key;
+    }
+    updateSelectionUi();
+  });
+  return row;
+}
+const naturalOrder=new Intl.Collator("zh-CN",{numeric:true,sensitivity:"base"});
+function compareTaskOrder(left,right){
+  const leftText=String(left.ref_id??""),rightText=String(right.ref_id??"");
+  const leftMatch=leftText.match(/^(\d+)([A-Za-z]*)$/);
+  const rightMatch=rightText.match(/^(\d+)([A-Za-z]*)$/);
+  if(leftMatch&&rightMatch){
+    const numberCompare=Number(leftMatch[1])-Number(rightMatch[1]);
+    if(numberCompare!==0)return numberCompare;
+    const suffixCompare=naturalOrder.compare(leftMatch[2],rightMatch[2]);
+    if(suffixCompare!==0)return suffixCompare;
+  }else if(Boolean(leftMatch)!==Boolean(rightMatch))return leftMatch?-1:1;
+  const refCompare=naturalOrder.compare(leftText,rightText);
+  if(refCompare!==0)return refCompare;
+  const rowCompare=Number(left.source_row??0)-Number(right.source_row??0);
+  if(rowCompare!==0)return rowCompare;
+  return naturalOrder.compare(String(left.molecule_id??""),String(right.molecule_id??""));
+}
+const systemStatusBody=document.getElementById('systemStatusBody');
+const systemStatusFilter=document.getElementById('systemStatusFilter');
+const taskTimeFormatter=new Intl.DateTimeFormat('zh-CN',{
+  timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+});
+function taskTimestamp(value){
+  const timestamp=Date.parse(value||'');
+  if(!Number.isFinite(timestamp))return '';
+  const parts=Object.fromEntries(taskTimeFormatter.formatToParts(timestamp).map(part=>[part.type,part.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+}
+function durationText(startedAt,finishedAt=null){
+  const started=Date.parse(startedAt||'');
+  if(!Number.isFinite(started))return '';
+  const finished=Date.parse(finishedAt||'');
+  const seconds=Math.max(0,Math.floor(((Number.isFinite(finished)?finished:Date.now())-started)/1000));
+  const days=Math.floor(seconds/86400),hours=Math.floor(seconds%86400/3600);
+  const minutes=Math.floor(seconds%3600/60),rest=seconds%60;
+  if(days)return `${days}d ${hours}h ${minutes}min`;
+  return hours?`${hours}h ${minutes}min`:minutes?`${minutes}min ${rest}s`:`${rest}s`;
+}
+function updateSystemStatus(){
+  const running=[],queued=[],attention=[],completed=[];
+  [...taskLookup.values()].forEach((task,index)=>{
+    const badge=statusBadge(task);
+    const job=task.nmrnet;
+    const entry={task,index,badge};
+    if(badge[0]==='running')running.push(entry);
+    else if(job?.status==='queued')queued.push(entry);
+    else if(badge[0]==='done')completed.push(entry);
+    else if(badge[1]!=='待预测')attention.push(entry);
+  });
+  const active=[...running,...queued];
+  const groups={all:[...active,...attention,...completed],active,attention,completed};
+  const labels={all:'全部',active:'运行及排队',attention:'待处理',completed:'已完成'};
+  for(const option of systemStatusFilter.options){
+    option.textContent=`${labels[option.value]}（${groups[option.value].length}）`;
+  }
+  const entries=groups[systemStatusFilter.value];
+  const rows=entries.map(({task,index,badge})=>{
+    const row=document.createElement('tr');
+    const job=task.nmrnet;
+    let reason='';
+    if(badge[1]==='缺少结构')reason='缺少 MOL 文件';
+    else if(badge[1]==='待核对')reason=(task.issue||'MOL 与 SMILES 待核对').replace(/^extracted from MOL cell；/,'');
+    else if(badge[1]==='预测失败'||badge[1]==='已停止')reason=job?.message||'';
+    addCell(row,String(index+1),'cell-id');
+    addCell(row,task.molecule_id);
+    addBadge(row,badge,reason);
+    if(reason){
+      const detail=document.createElement('span');
+      detail.className='task-reason';
+      detail.textContent=reason;
+      row.lastChild.title=reason;
+      row.lastChild.append(detail);
+    }
+    addCell(row,durationText(job?.started_at,job?.finished_at));
+    return row;
+  });
+  if(!rows.length){
+    const row=document.createElement('tr');
+    addCell(row,systemStatusFilter.value==='active'?'暂无运行或排队任务':'暂无任务记录','muted');
+    row.cells[0].colSpan=4;
+    rows.push(row);
+  }
+  systemStatusBody.replaceChildren(...rows);
+}
+systemStatusFilter.addEventListener('change',updateSystemStatus);
+function showTasks(tasks,resetPage=false){
+  const sortedTasks=[...tasks].sort(compareTaskOrder);
+  taskLookup=new Map(sortedTasks.map(task=>[taskKey(task),task]));
+  updateSystemStatus();
+  const isSelectable=key=>taskLookup.has(key);
+  if(singleSelectedKey&&!isSelectable(singleSelectedKey))singleSelectedKey='';
+  [...batchSelectedKeys].forEach(key=>{if(!isSelectable(key))batchSelectedKeys.delete(key)});
+  dataRows=sortedTasks.map(rowFromTask);
+  tasksLoaded=true;
+  // 后台刷新时保留当前页。
+  if(resetPage)curPage=1;
+  taskCount.textContent=`共 ${tasks.length} 个任务`;
+  buildRows();
+}
+batchModeBtn.addEventListener('click',()=>{
+  batchMode=!batchMode;
+  singleSelectedKey='';
+  batchSelectedKeys.clear();
+  updateSelectionUi();
+});
+async function loadTasks(){
+  const response=await fetch("/api/tasks",{cache:"no-store"});
+  if(!response.ok)throw new Error(`读取任务失败（${response.status}）`);
+  const payload=await response.json();
+  showTasks(payload.tasks||[]);
+}
+async function scanTasks(){
+  structurePending=true;
+  showTaskNotice('');
+  renderPredictionStatus();
+  const original=importBtn.lastChild.textContent;
+  importBtn.lastChild.textContent=" 导入中…";
+  try{
+    const response=await fetch("/api/import/scan",{method:"POST"});
+    const payload=await response.json();
+    if(!response.ok)throw new Error(payload.detail||payload.error||`导入失败（${response.status}）`);
+    // 导入完成后保持当前分页位置；任务数量减少时 buildRows 会安全地收敛到最后一页。
+    showTasks(payload.tasks||[],false);
+    const removed=(payload.removed||[]).length;
+    taskCount.textContent=`共 ${(payload.tasks||[]).length} 个任务 · 本次处理 ${payload.imported} 篇${removed?` · 清理 ${removed} 篇记录`:""}`;
+  }catch(error){
+    taskCount.textContent=error.message;
+  }finally{
+    structurePending=false;
+    renderPredictionStatus();
+    importBtn.lastChild.textContent=original;
+  }
+}
+importBtn.addEventListener("click",scanTasks);
+/* ---------- NMRNet 预测 ---------- */
+const startCalcBtn=document.getElementById('startCalcBtn');
+const calcActionShape=document.getElementById('calcActionShape');
+const taskActionNotice=document.getElementById('taskActionNotice');
+const extractMolBtn=document.getElementById('extractMolBtn');
+const reloadModel=document.getElementById('reloadModel');
+let structurePending=false;
+const idleLogArtwork=`NMR WORKBENCH
+
+◇
+等待计算任务
+
+启动任务后将自动显示当前运行日志
+历史日志可通过右上角搜索框查看`;
+let predictionJob=null;
+let predictionRequest=null;
+let predictionPending=false;
+
+function predictionBusy(){
+  return ['queued','preparing','running','stopping'].includes(predictionJob?.status);
+}
+function setText(id,value){
+  document.getElementById(id).textContent=value??'未提供';
+}
+function renderPredictionStatus(){
+  const busy=predictionBusy();
+  const job=predictionJob;
+  const modelStates={loading:'加载中',unloaded:'空闲 · 模型未加载',ready:'已加载',running:'推理中',error:'异常',offline:'离线'};
+  const modelStatus=modelStates[job?.model_status]||'等待模型启动';
+  setText('modelStatus',modelStatus);
+  setText('predictionWorker',job?.worker_pid??'—');
+  setText('predictionModel',job?.model?.name);
+  setText('predictionDevice',job?.model?.device);
+  setText('predictionPrecision',job?.model?.precision);
+  setText('preparationWorkers',job?.settings?.preparation_workers);
+  setText('predictionBatchSize',job?.settings?.batch_size);
+  setText('modelError',job?.model_error||'');
+  document.getElementById('modelErrorRow').hidden=!job?.model_error;
+  importBtn.disabled=structurePending||busy;
+  extractMolBtn.disabled=structurePending||busy;
+  const canPredict=['unloaded','ready','error'].includes(job?.model_status);
+  const rerun=document.getElementById('rerunPrediction');
+  rerun.disabled=busy||structurePending||predictionPending||!canPredict;
+  startCalcBtn.disabled=structurePending||predictionPending||(!busy&&!canPredict)||job?.status==='stopping';
+  startCalcBtn.classList.toggle('stop-action',busy);
+  calcActionShape.setAttribute('d',busy?'M6 6h12v12H6z':'M6 4l14 8-14 8z');
+  startCalcBtn.title=busy?'当前分子完成后停止':canPredict?'预测所选任务，未选择时按列表顺序预测当前筛选范围':modelStatus;
+  startCalcBtn.lastChild.textContent=predictionPending?' 请稍候…':job?.status==='stopping'?' 正在停止…':busy?' 停止预测':' 预测核磁';
+}
+
+async function requestPrediction(path,options={}){
+  const response=await fetch(`/api/nmrnet/${path}`,{cache:'no-store',...options});
+  if(!response.ok){
+    const payload=await response.json().catch(()=>null);
+    throw new Error(typeof payload?.detail==='string'?payload.detail:`请求失败（${response.status}）`);
+  }
+  return response.json();
+}
+function refreshPredictionStatus(){
+  if(predictionRequest)return predictionRequest;
+  predictionRequest=(async()=>{
+    const wasBusy=predictionBusy();
+    const priorSubmission=predictionJob?.submitted_at;
+    try{
+      predictionJob=await requestPrediction('status');
+    }catch(_error){
+      predictionJob=null;
+    }
+    renderPredictionStatus();
+    if(wasBusy||predictionBusy()||priorSubmission!==predictionJob?.submitted_at)await loadTasks().catch(()=>{});
+  })().finally(()=>{predictionRequest=null});
+  return predictionRequest;
+}
+function jsonPost(tasks){
+  return {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tasks})};
+}
+function showTaskNotice(message){
+  taskActionNotice.textContent=message;
+  taskActionNotice.title=message;
+}
+async function handlePredictionAction(tasks=predictionTaskPayload(),force=false){
+  if(startCalcBtn.disabled||predictionPending)return;
+  const stopping=predictionBusy()&&!force;
+  if(!stopping&&!tasks.length){showTaskNotice(query?'没有符合搜索条件的任务':'请先导入任务');return}
+  predictionPending=true;
+  showTaskNotice('');
+  renderPredictionStatus();
+  try{
+    const job=await requestPrediction(stopping?'stop':`start${force?'?force=true':''}`,
+      stopping?{method:'POST'}:jsonPost(tasks));
+    predictionJob=job;
+    if(!stopping){
+      const notes=[job.total?`已提交 ${job.total} 个任务`:job.message];
+      if(job.skipped&&job.total)notes.push(`复用 ${job.skipped} 个结果`);
+      if(job.rejected?.length)notes.push(`跳过 ${job.rejected.join('、')}`);
+      showTaskNotice(notes.join(' · '));
+    }
+    await loadTasks();
+  }catch(error){
+    showTaskNotice(error.message);
+    throw error;
+  }finally{
+    predictionPending=false;
+    renderPredictionStatus();
+  }
+}
+startCalcBtn.addEventListener('click',()=>handlePredictionAction().catch(()=>{}));
+reloadModel.addEventListener('click',async()=>{
+  try{predictionJob=await requestPrediction('reload',{method:'POST'})}
+  catch(error){showTaskNotice(error.message)}
+  renderPredictionStatus();
+});
+extractMolBtn.addEventListener('click',async()=>{
+  const tasks=selectedTaskPayload();
+  if(!tasks.length){showTaskNotice('请先选择需要提取 MOL 的任务');return}
+  structurePending=true;
+  showTaskNotice('正在提取 MOL…');
+  renderPredictionStatus();
+  try{
+    const response=await fetch('/api/import/extract-mol',jsonPost(tasks));
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.detail||'MOL 提取失败');
+    showTasks(result.tasks||[]);
+    const issues=result.issues?.length?` · ${result.issues.join('；')}`:'';
+    showTaskNotice(`MOL 新建 ${result.created} · 已有 ${result.skipped} · 失败 ${result.failed}${issues}`);
+  }catch(error){showTaskNotice(error.message)}
+  finally{structurePending=false;renderPredictionStatus()}
+});
+
+const predictionDialog=document.getElementById('predictionDialog');
+const predictionMessage=document.getElementById('predictionMessage');
+const predictionLog=document.getElementById('predictionLog');
+const downloadPrediction=document.getElementById('downloadPrediction');
+const rerunPrediction=document.getElementById('rerunPrediction');
+let dialogTask=null;
+rerunPrediction.addEventListener('click',async()=>{
+  if(!dialogTask)return;
+  try{
+    await handlePredictionAction([{ref_id:dialogTask.ref_id,molecule_id:dialogTask.molecule_id}],true);
+    predictionDialog.close();
+  }catch(error){predictionMessage.hidden=false;predictionMessage.textContent=error.message}
+});
+let resultRequest=null;
+predictionDialog.addEventListener('close',()=>resultRequest?.abort());
+
+async function openPrediction(task,kind,filename){
+  resultRequest?.abort();
+  const controller=new AbortController();
+  resultRequest=controller;
+  const complete=kind==='out';
+  const query=new URLSearchParams({ref_id:task.ref_id,molecule_id:task.molecule_id});
+  if(!complete)query.set('nucleus',kind);
+  const url=`/api/nmrnet/${complete?'result-out':'shift-log'}?${query}`;
+  setText('predictionTitle',filename);
+  dialogTask=task;
+  predictionLog.hidden=true;
+  predictionLog.textContent='';
+  downloadPrediction.hidden=true;
+  rerunPrediction.hidden=true;
+  predictionMessage.hidden=false;
+  predictionMessage.textContent=complete?'正在读取结果…':'正在读取日志…';
+  predictionLog.setAttribute('aria-label',complete?'完整预测结果':'化学位移（ppm）');
+  if(!predictionDialog.open)predictionDialog.showModal();
+  try{
+    const response=await fetch(url,{cache:'no-store',signal:controller.signal});
+    if(!response.ok){
+      const payload=await response.json().catch(()=>null);
+      throw new Error(payload?.detail||`读取文件失败（${response.status}）`);
+    }
+    const content=await response.text();
+    if(controller.signal.aborted||resultRequest!==controller||!predictionDialog.open)return;
+    predictionLog.textContent=content;
+    predictionLog.hidden=!content;
+    predictionMessage.textContent='没有此核种的预测位移';
+    predictionMessage.hidden=Boolean(content);
+    downloadPrediction.textContent=complete?'下载 .out':'下载日志';
+    downloadPrediction.href=url;
+    downloadPrediction.download=filename;
+    downloadPrediction.hidden=false;
+    rerunPrediction.hidden=false;
+  }catch(error){
+    if(!controller.signal.aborted&&resultRequest===controller&&predictionDialog.open)predictionMessage.textContent=error.message;
+  }
+}
+
+function formatGpuMetric(value,unit){
+  return Number.isFinite(value)?`${value}${unit}`:'—';
+}
+function renderGpuRuntime(devices){
+  const container=document.getElementById('gpuRuntimeDevices');
+  const template=document.getElementById('gpuRuntimeTemplate');
+  const entries=Array.isArray(devices)&&devices.length?devices:[null];
+  if(container.children.length!==entries.length){
+    container.replaceChildren(...entries.map(()=>template.content.cloneNode(true)));
+  }
+  entries.forEach((gpu,index)=>{
+    const panel=container.children[index];
+    const measured=gpu?.utilization_percent;
+    const percent=Number.isFinite(measured)?Math.round(Math.max(0,Math.min(100,measured))):null;
+    const values={
+      name:gpu?.name||(gpu?'未提供':Array.isArray(devices)?'未检测到 GPU':'等待后台数据'),
+      utilization:formatGpuMetric(percent,'%'),
+      memory:`${formatGpuMetric(gpu?.memory_used_mib,' MiB')} / ${formatGpuMetric(gpu?.memory_total_mib,' MiB')}`,
+      temperature:formatGpuMetric(gpu?.temperature_c,' °C'),
+      power:formatGpuMetric(gpu?.power_w,' W'),
+    };
+    panel.querySelectorAll('[data-metric]').forEach(item=>{item.textContent=values[item.dataset.metric]});
+    panel.querySelector('.gpu-gauge-fg').style.strokeDashoffset=gaugeCircumference*(1-(percent??0)/100);
+  });
+}
+function renderGpuDevices(devices){
+  renderGpuRuntime(devices);
+  const container=document.getElementById('gpuDevices');
+  container.replaceChildren();
+  if(!Array.isArray(devices)||!devices.length){
+    const message=document.createElement('p');
+    message.className='gpu-description';
+    message.textContent=Array.isArray(devices)?'未检测到 GPU':'等待后台提供 GPU 数据';
+    container.appendChild(message);
+    return;
+  }
+  const metric=(value,unit)=>Number.isFinite(value)?`${value}${unit}`:null;
+  for(const gpu of devices){
+    const section=document.createElement('section');
+    section.className='gpu-device';
+    const values=[
+      ['型号',gpu.name],['SM 数',metric(gpu.sm_count,'')],['总显存',metric(gpu.memory_total_mib,' MiB')]
+    ];
+    for(const [label,value] of values){
+      const row=document.createElement('div'),title=document.createElement('span'),detail=document.createElement('b');
+      row.className='res-row';
+      title.textContent=label;
+      detail.className='resource-value';
+      detail.textContent=value??'未提供';
+      row.append(title,detail);
+      section.appendChild(row);
+    }
+    container.appendChild(section);
+  }
+}
+
+refreshPredictionStatus();
+loadTasks().catch(error=>{taskCount.textContent=error.message});
+setInterval(()=>{if(!document.hidden&&predictionJob)refreshPredictionStatus()},1500);
+setInterval(()=>{if(!document.hidden&&!predictionJob)refreshPredictionStatus()},5000);
+window.addEventListener('focus',refreshPredictionStatus);
+
+function tick(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  document.getElementById('clock').textContent=`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+tick();setInterval(tick,1000);
+document.getElementById('logoutBtn').addEventListener('click',async()=>{
+  try{await fetch('/api/auth/logout',{method:'POST'});}finally{location.replace('/login');}
+});
+
+/* ---------- 后台监控：真实系统数据 ---------- */
+const gaugeCircumference=377;
+renderGpuRuntime();
+const cpuSampleCacheKey='nmr-cpu-sample-v1';
+let systemMetricsRequest=null;
+let displayedCpuPercent=null;
+function renderCpuPercent(value){
+  displayedCpuPercent=Math.max(0,Math.min(100,Number(value)||0));
+  document.getElementById('gaugeNum').textContent=Math.round(displayedCpuPercent)+'%';
+  document.getElementById('gaugeFg').style.strokeDashoffset=gaugeCircumference*(1-displayedCpuPercent/100);
+  try{localStorage.setItem(cpuSampleCacheKey,JSON.stringify({value:displayedCpuPercent,at:Date.now()}))}catch(_error){}
+}
+try{
+  const cachedCpuSample=JSON.parse(localStorage.getItem(cpuSampleCacheKey)||'null');
+  if(cachedCpuSample&&Date.now()-cachedCpuSample.at<10000)renderCpuPercent(cachedCpuSample.value);
+}catch(_error){}
+function refreshSystemMetrics(){
+  if(systemMetricsRequest)return systemMetricsRequest;
+  systemMetricsRequest=(async()=>{try{
+    const response=await fetch('/api/system',{cache:'no-store'});
+    if(!response.ok)return;
+    const metrics=await response.json();
+    const rawPercent=Math.max(0,Math.min(100,Number(metrics.cpu_percent)||0));
+    if(displayedCpuPercent==null)renderCpuPercent(rawPercent);
+    else{
+      const falling=rawPercent<displayedCpuPercent;
+      const alpha=falling?(predictionBusy() ? .18 : .4):.45;
+      renderCpuPercent(displayedCpuPercent+(rawPercent-displayedCpuPercent)*alpha);
+    }
+    document.getElementById('cpuModel').textContent=metrics.cpu_model||'未提供';
+    renderGpuDevices(metrics.gpus);
+    document.getElementById('logicalCoreCount').textContent=metrics.logical_cores==null?'未提供':metrics.logical_cores+' 线程';
+    document.getElementById('physicalCoreCount').textContent=metrics.physical_cores==null?'未提供':metrics.physical_cores+' 核';
+    document.getElementById('runningThreadCount').textContent=metrics.threads??'未提供';
+    document.getElementById('memoryTotal').textContent=metrics.memory_total_gb==null?'未提供':metrics.memory_total_gb.toFixed(1)+' GiB';
+    document.getElementById('memoryAvailable').textContent=metrics.memory_available_gb==null?'未提供':metrics.memory_available_gb.toFixed(1)+' GiB';
+    document.getElementById('memoryUsed').textContent=metrics.memory_used_gb==null?'未提供':metrics.memory_used_gb.toFixed(1)+' GiB ('+metrics.memory_percent+'%)';
+    document.getElementById('processCount').textContent=metrics.processes??'';
+    document.getElementById('cpuFrequency').textContent=metrics.frequency_ghz==null?'未提供':metrics.frequency_ghz+' GHz';
+    document.getElementById('cpuTemperature').textContent=metrics.temperature_c==null?'未提供':metrics.temperature_c+' °C';
+  }catch(_error){}finally{systemMetricsRequest=null}})();
+  return systemMetricsRequest;
+}
+function runMonAnim(){
+  fitActiveTerminal();
+}
+const systemMetricsTimer=setInterval(()=>{
+  if(!document.hidden&&document.getElementById('page2').classList.contains('active'))refreshSystemMetrics();
+},1000);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)refreshSystemMetrics();
+});
+window.addEventListener('focus',refreshSystemMetrics);
+
+/* ---------- 真实日志查看 ---------- */
+const logView=document.getElementById('logView');
+logView.addEventListener('keydown',event=>{
+  if(!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='a')return;
+  event.preventDefault();
+  const range=document.createRange();
+  range.selectNodeContents(logView);
+  const selection=window.getSelection();
+  selection.removeAllRanges();selection.addRange(range);
+});
+const logControls=document.getElementById('logControls');
+const logSearch=document.getElementById('logSearch');
+const logSearchBox=document.getElementById('logSearchBox');
+const logSuggestions=document.getElementById('logSuggestions');
+const followRunningLogButton=document.getElementById('followRunningLog');
+const openLogButton=document.getElementById('openLog');
+let knownLogs=[];
+let selectedLogPath='';
+let followRunningLog=true;
+let followLogTail=true;
+let logContentRequest=null;
+let activeConsole='log';
+let visibleLogSuggestions=[];
+let logSuggestionIndex=-1;
+function selectedLog(){return knownLogs.find(item=>item.path===selectedLogPath)||null}
+function logField(item,key){return String(item?.[key]??'').toLowerCase()}
+function logFileName(item){return String(item?.name||item?.path?.split('/').pop()||'未命名日志')}
+function updateLogHeader(){
+  const item=selectedLog();
+  if(activeConsole==='log')consoleTitle.textContent=item?`日志 — ${item.name}`:'日志 — 等待任务';
+  followRunningLogButton.classList.toggle('active',followRunningLog);
+}
+function showIdleLog(){
+  selectedLogPath='';
+  followLogTail=true;
+  updateLogHeader();
+  logView.classList.add('log-idle');
+  if(logView.textContent!==idleLogArtwork)logView.textContent=idleLogArtwork;
+  logView.scrollTop=0;
+}
+function selectLog(item,{manual=false,syncInput=false}={}){
+  if(!item)return;
+  if(selectedLogPath!==item.path)followLogTail=true;
+  selectedLogPath=item.path;
+  logView.classList.remove('log-idle');
+  if(syncInput)logSearch.value=logFileName(item);
+  if(manual)followRunningLog=false;
+  updateLogHeader();
+}
+function findLog(query){
+  const normalized=query.trim().replaceAll('\\','/').toLowerCase();
+  if(!normalized)return null;
+  const exact=knownLogs.find(item=>
+    logField(item,'path')===normalized||logField(item,'name')===normalized||logField(item,'molecule_id')===normalized
+  );
+  return exact||knownLogs.find(item=>
+    logField(item,'name').includes(normalized)||logField(item,'path').includes(normalized)||logField(item,'molecule_id').includes(normalized)
+  )||null;
+}
+function matchingLogs(query){
+  const normalized=query.trim().replaceAll('\\','/').toLowerCase();
+  if(!normalized)return [];
+  return knownLogs.filter(item=>
+    logField(item,'molecule_id').includes(normalized)||logField(item,'name').includes(normalized)||logField(item,'path').includes(normalized)
+  ).sort((a,b)=>{
+    const aMol=logField(a,'molecule_id');
+    const bMol=logField(b,'molecule_id');
+    const aRank=aMol===normalized?0:aMol.startsWith(normalized)?1:2;
+    const bRank=bMol===normalized?0:bMol.startsWith(normalized)?1:2;
+    return aRank-bRank||Number(b.active)-Number(a.active)||logField(a,'path').localeCompare(logField(b,'path'),undefined,{numeric:true});
+  }).slice(0,10);
+}
+function closeLogSuggestions(){
+  logSuggestions.hidden=true;
+  logSearch.setAttribute('aria-expanded','false');
+  visibleLogSuggestions=[];
+  logSuggestionIndex=-1;
+}
+function updateLogSuggestionHighlight(){
+  const options=[...logSuggestions.querySelectorAll('.log-suggestion')];
+  options.forEach((option,index)=>option.classList.toggle('selected',index===logSuggestionIndex));
+  const selected=options[logSuggestionIndex];
+  if(selected)selected.scrollIntoView({block:'nearest'});
+}
+async function chooseLogSuggestion(item){
+  selectLog(item,{manual:true,syncInput:true});
+  closeLogSuggestions();
+  await refreshLogContent();
+}
+async function showRunningLog({clearInput=false}={}){
+  followRunningLog=true;
+  const running=knownLogs.find(item=>item.active);
+  if(clearInput)logSearch.value='';
+  closeLogSuggestions();
+  if(running){
+    selectLog(running,{syncInput:false});
+    await refreshLogContent();
+  }else{
+    showIdleLog();
+  }
+  return {running};
+}
+function renderLogSuggestions(){
+  if(logSearch.disabled||!logSearch.value.trim()){closeLogSuggestions();return;}
+  visibleLogSuggestions=matchingLogs(logSearch.value);
+  logSuggestionIndex=-1;
+  logSuggestions.replaceChildren();
+  if(!visibleLogSuggestions.length){
+    const empty=document.createElement('div');
+    empty.className='log-suggestion-empty';
+    empty.textContent=knownLogs.length?'没有匹配的日志':'正在读取日志列表…';
+    logSuggestions.appendChild(empty);
+    logSuggestions.hidden=false;
+    logSearch.setAttribute('aria-expanded','true');
+    return;
+  }
+  visibleLogSuggestions.forEach(item=>{
+    const option=document.createElement('button');
+    option.type='button';
+    option.className='log-suggestion';
+    option.setAttribute('role','option');
+    const file=document.createElement('span');
+    file.className='log-suggestion-file';
+    file.textContent=logFileName(item);
+    option.append(file);
+    option.addEventListener('pointerdown',event=>event.preventDefault());
+    option.addEventListener('click',()=>chooseLogSuggestion(item));
+    logSuggestions.appendChild(option);
+  });
+  logSuggestions.hidden=false;
+  logSearch.setAttribute('aria-expanded','true');
+}
+async function openLogFromSearch(){
+  if(!logSearch.value.trim()){
+    await showRunningLog();
+    return;
+  }
+  const match=findLog(logSearch.value);
+  if(!match){setConsoleMessage(`未找到日志：${logSearch.value.trim()||'请输入文件名'}`);renderLogSuggestions();return;}
+  selectLog(match,{manual:true,syncInput:true});
+  closeLogSuggestions();
+  await refreshLogContent();
+}
+let logFilesRequest=null;
+function refreshLogFiles(){
+  if(logFilesRequest)return logFilesRequest;
+  logFilesRequest=(async()=>{try{
+    const response=await fetch('/api/logs',{cache:'no-store'});
+    if(!response.ok)throw new Error();
+    const payload=await response.json();
+    knownLogs=payload.logs||[];
+    if(!knownLogs.length){
+      selectedLogPath='';logSearch.value='';logSearch.disabled=true;openLogButton.disabled=true;followRunningLogButton.disabled=true;
+      closeLogSuggestions();showIdleLog();return;
+    }
+    logSearch.disabled=false;openLogButton.disabled=false;followRunningLogButton.disabled=false;
+    const isEditing=document.activeElement===logSearch;
+    const currentStillExists=knownLogs.find(item=>item.path===selectedLogPath);
+    const running=knownLogs.find(item=>item.active);
+    if(followRunningLog){
+      if(running)selectLog(running,{syncInput:false});
+      else showIdleLog();
+    }
+    else if(currentStillExists)selectLog(currentStillExists);
+    else{followRunningLog=true;showIdleLog();}
+    if(isEditing)renderLogSuggestions();
+    if(selectedLogPath)await refreshLogContent();
+  }catch(_error){logView.textContent='无法读取日志列表';}finally{logFilesRequest=null}})();
+  return logFilesRequest;
+}
+function logIsNearBottom(){
+  return logView.scrollTop+logView.clientHeight>=logView.scrollHeight-24;
+}
+logView.addEventListener('scroll',()=>{
+  if(activeConsole==='log'&&selectedLogPath)followLogTail=logIsNearBottom();
+},{passive:true});
+function refreshLogContent(){
+  if(activeConsole!=='log'||!selectedLogPath)return Promise.resolve();
+  if(logContentRequest)return logContentRequest;
+  const requestedPath=selectedLogPath;
+  const selection=window.getSelection();
+  const hasLogSelection=()=>selection&&!selection.isCollapsed&&(
+    (selection.anchorNode&&logView.contains(selection.anchorNode))||
+    (selection.focusNode&&logView.contains(selection.focusNode))
+  );
+  if(hasLogSelection())return Promise.resolve();
+  const follow=followLogTail||logIsNearBottom();
+  const previousScrollTop=logView.scrollTop;
+  logContentRequest=(async()=>{try{
+    const response=await fetch(`/api/logs/tail?path=${encodeURIComponent(requestedPath)}&lines=2000`,{cache:'no-store'});
+    if(!response.ok)throw new Error();
+    const payload=await response.json();
+    if(requestedPath!==selectedLogPath||hasLogSelection())return;
+    const nextContent=payload.content||'';
+    if(logView.textContent!==nextContent){
+      logView.textContent=nextContent;
+      if(follow){
+        logView.scrollTop=logView.scrollHeight;
+        followLogTail=true;
+      }else{
+        logView.scrollTop=previousScrollTop;
+      }
+    }
+  }catch(_error){
+    if(requestedPath===selectedLogPath&&!hasLogSelection())logView.textContent='日志文件暂时无法读取';
+  }finally{logContentRequest=null;}})();
+  return logContentRequest;
+}
+openLogButton.addEventListener('click',openLogFromSearch);
+logSearch.addEventListener('focus',()=>{
+  if(logSearch.value){logSearch.select();renderLogSuggestions();}
+});
+logSearch.addEventListener('input',async()=>{
+  if(!logSearch.value.trim()){
+    await showRunningLog();
+    return;
+  }
+  renderLogSuggestions();
+});
+logSearch.addEventListener('keyup',event=>{
+  if(!['ArrowDown','ArrowUp','Enter','Escape'].includes(event.key)&&logSearch.value.trim())renderLogSuggestions();
+});
+logSearch.addEventListener('compositionend',renderLogSuggestions);
+logSearch.addEventListener('search',()=>{
+  if(logSearch.value.trim())renderLogSuggestions();
+});
+logSearch.addEventListener('keydown',event=>{
+  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    event.preventDefault();
+    if(logSuggestions.hidden)renderLogSuggestions();
+    if(!visibleLogSuggestions.length)return;
+    const step=event.key==='ArrowDown'?1:-1;
+    logSuggestionIndex=(logSuggestionIndex+step+visibleLogSuggestions.length)%visibleLogSuggestions.length;
+    updateLogSuggestionHighlight();
+  }else if(event.key==='Enter'){
+    event.preventDefault();
+    const highlighted=visibleLogSuggestions[logSuggestionIndex];
+    if(highlighted)chooseLogSuggestion(highlighted);else openLogFromSearch();
+  }else if(event.key==='Escape'){
+    closeLogSuggestions();
+  }
+});
+document.addEventListener('pointerdown',event=>{
+  if(!logSearchBox.contains(event.target))closeLogSuggestions();
+});
+followRunningLogButton.addEventListener('click',async()=>{
+  const {running}=await showRunningLog({clearInput:true});
+  if(!running)setConsoleMessage('当前没有正在运行的计算任务');
+});
+setInterval(()=>{
+  if(document.getElementById('page2').classList.contains('active'))refreshLogContent();
+},1500);
+setInterval(()=>{
+  if(!document.hidden)refreshLogFiles();
+},3000);
+
+/* ---------- 本地 Linux/WSL 交互终端 ---------- */
+const logTab=document.getElementById('logTab');
+const addTerminalButton=document.getElementById('addTerminal');
+const terminalTabList=document.getElementById('terminalTabList');
+const terminalViews=document.getElementById('terminalViews');
+const consoleTitle=document.getElementById('consoleTitle');
+const consoleMessage=document.getElementById('consoleMessage');
+const terminalRecords=new Map();
+
+/* ---------- 后台监控左右分栏 ---------- */
+const monitorGrid=document.querySelector('.mon-grid');
+const monitorResizer=document.getElementById('monitorResizer');
+const monitorWidthKey='nmr-monitor-left-ratio-v2';
+const defaultMonitorLeftRatio=.44;
+let monitorResizeFrame=0;
+
+function monitorBounds(){
+  const width=monitorGrid.clientWidth;
+  const minimum=360;
+  const divider=10;
+  return {minimum,maximum:Math.max(minimum,width-minimum-divider),width};
+}
+function setMonitorLeftWidth(pixels,{persist=true}={}){
+  if(matchMedia('(max-width:1200px)').matches)return;
+  const bounds=monitorBounds();
+  const next=Math.min(bounds.maximum,Math.max(bounds.minimum,Number(pixels)||bounds.width*defaultMonitorLeftRatio));
+  monitorGrid.style.setProperty('--monitor-left',`${Math.round(next)}px`);
+  monitorResizer.setAttribute('aria-valuemin',String(bounds.minimum));
+  monitorResizer.setAttribute('aria-valuemax',String(Math.round(bounds.maximum)));
+  monitorResizer.setAttribute('aria-valuenow',String(Math.round(next)));
+  if(persist)localStorage.setItem(monitorWidthKey,String(next/bounds.width));
+  cancelAnimationFrame(monitorResizeFrame);
+  monitorResizeFrame=requestAnimationFrame(fitActiveTerminal);
+}
+function restoreMonitorWidth(){
+  if(monitorGrid.clientWidth<800)return;
+  const stored=Number(localStorage.getItem(monitorWidthKey));
+  const ratio=stored>=.2&&stored<=.8?stored:defaultMonitorLeftRatio;
+  setMonitorLeftWidth(monitorGrid.clientWidth*ratio,{persist:false});
+}
+monitorResizer.addEventListener('pointerdown',event=>{
+  if(event.button!==0)return;
+  monitorResizer.setPointerCapture(event.pointerId);
+  monitorResizer.classList.add('dragging');document.body.classList.add('resizing-monitor');
+});
+monitorResizer.addEventListener('pointermove',event=>{
+  if(!monitorResizer.hasPointerCapture(event.pointerId))return;
+  const gridLeft=monitorGrid.getBoundingClientRect().left;
+  setMonitorLeftWidth(event.clientX-gridLeft);
+});
+function stopMonitorResize(event){
+  if(monitorResizer.hasPointerCapture(event.pointerId))monitorResizer.releasePointerCapture(event.pointerId);
+  monitorResizer.classList.remove('dragging');document.body.classList.remove('resizing-monitor');
+  fitActiveTerminal();
+}
+monitorResizer.addEventListener('pointerup',stopMonitorResize);
+monitorResizer.addEventListener('pointercancel',stopMonitorResize);
+monitorResizer.addEventListener('lostpointercapture',()=>{
+  monitorResizer.classList.remove('dragging');document.body.classList.remove('resizing-monitor');
+});
+window.addEventListener('blur',()=>{
+  monitorResizer.classList.remove('dragging');document.body.classList.remove('resizing-monitor');
+});
+monitorResizer.addEventListener('dblclick',()=>{
+  localStorage.removeItem(monitorWidthKey);setMonitorLeftWidth(monitorGrid.clientWidth*defaultMonitorLeftRatio,{persist:false});
+});
+monitorResizer.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight','Home'].includes(event.key))return;
+  event.preventDefault();
+  const current=parseFloat(getComputedStyle(monitorGrid).getPropertyValue('--monitor-left'))||monitorGrid.clientWidth*defaultMonitorLeftRatio;
+  setMonitorLeftWidth(event.key==='Home'?monitorGrid.clientWidth*defaultMonitorLeftRatio:current+(event.key==='ArrowLeft'?-24:24));
+});
+window.addEventListener('resize',restoreMonitorWidth);
+
+function setConsoleMessage(message){
+  consoleMessage.textContent=message||'';
+  if(message)setTimeout(()=>{if(consoleMessage.textContent===message)consoleMessage.textContent=''},3500);
+}
+function activateConsole(key){
+  activeConsole=key;
+  logTab.classList.toggle('active',key==='log');
+  logView.style.display=key==='log'?'block':'none';
+  logControls.style.display=key==='log'?'flex':'none';
+  terminalRecords.forEach((record,id)=>{
+    const active=id===key;
+    record.tab.classList.toggle('active',active);
+    record.view.classList.toggle('active',active);
+  });
+  if(key==='log'){
+    updateLogHeader();
+    refreshLogContent();
+  }else{
+    const record=terminalRecords.get(key);
+    if(record){
+      consoleTitle.textContent='终端';
+      requestAnimationFrame(()=>{fitTerminal(record);record.terminal.focus()});
+    }
+  }
+}
+function sendTerminalResize(record){
+  if(record.socket.readyState===WebSocket.OPEN){
+    record.socket.send(JSON.stringify({type:'resize',cols:record.terminal.cols,rows:record.terminal.rows}));
+  }
+}
+function fitTerminal(record){
+  record.fit.fit();
+  // xterm can round one extra row at fractional Windows/WSL display scales.
+  // Reserve one row so the prompt and full-screen applications stay above the tab bar.
+  if(record.terminal.rows>2)record.terminal.resize(record.terminal.cols,record.terminal.rows-1);
+  sendTerminalResize(record);
+}
+function terminalWebSocketUrl(id){
+  const protocol=location.protocol==='https:'?'wss:':'ws:';
+  return `${protocol}//${location.host}/ws/terminals/${encodeURIComponent(id)}`;
+}
+async function createTerminal(){
+  if(terminalRecords.size>=4){setConsoleMessage('最多同时打开 4 个终端');return;}
+  addTerminalButton.disabled=true;
+  try{
+    const response=await fetch('/api/terminals',{method:'POST'});
+    const info=await response.json();
+    if(!response.ok)throw new Error(info.detail||'无法创建终端');
+
+    const view=document.createElement('div');view.className='terminal-view';view.dataset.terminalId=info.id;
+    terminalViews.appendChild(view);
+    const terminal=new Terminal({
+      cursorBlink:true,cursorStyle:'bar',cursorWidth:2,convertEol:false,scrollback:5000,
+      scrollOnUserInput:true,smoothScrollDuration:80,rightClickSelectsWord:true,
+      fontFamily:'JetBrains Mono, Cascadia Mono, Cascadia Code, Consolas, Liberation Mono, monospace',
+      fontSize:14,fontWeight:'500',fontWeightBold:'700',letterSpacing:.2,lineHeight:1.3,
+      minimumContrastRatio:5,
+      theme:{
+        background:'#ffffff',foreground:'#202629',cursor:'#202629',cursorAccent:'#ffffff',
+        selectionBackground:'#bfe9e3',selectionInactiveBackground:'#e1efed',
+        black:'#202629',red:'#c62828',green:'#087f4f',yellow:'#8a6200',
+        blue:'#1d5fbf',magenta:'#7b2ca3',cyan:'#007a87',white:'#e2e6e8',
+        brightBlack:'#68747a',brightRed:'#dc3d3d',brightGreen:'#0a9a5d',brightYellow:'#a87900',
+        brightBlue:'#2d70cf',brightMagenta:'#9140b8',brightCyan:'#008f9e',brightWhite:'#ffffff'
+      }
+    });
+    const fit=new FitAddon.FitAddon();terminal.loadAddon(fit);terminal.open(view);
+
+    const tab=document.createElement('button');tab.className='console-tab';tab.type='button';
+    const label=document.createElement('span');label.textContent=info.name;
+    const close=document.createElement('span');close.className='console-tab-close';close.textContent='×';close.title='关闭终端';
+    tab.append(label,close);terminalTabList.appendChild(tab);
+
+    const socket=new WebSocket(terminalWebSocketUrl(info.id));socket.binaryType='arraybuffer';
+    const record={info,view,tab,terminal,fit,socket,closing:false};terminalRecords.set(info.id,record);
+    terminal.onData(data=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'input',data}))});
+    terminal.onResize(()=>sendTerminalResize(record));
+    socket.addEventListener('open',()=>{
+      requestAnimationFrame(()=>{fitTerminal(record);terminal.focus()});
+      document.fonts?.ready.then(()=>requestAnimationFrame(()=>fitTerminal(record)));
+    });
+    socket.addEventListener('message',event=>{
+      if(event.data instanceof ArrayBuffer)terminal.write(new Uint8Array(event.data));
+      else{
+        try{const message=JSON.parse(event.data);if(message.type==='exit')terminal.write(`\r\n[终端已结束，退出码 ${message.code??''}]\r\n`)}catch(_error){}
+      }
+    });
+    socket.addEventListener('close',()=>{if(!record.closing)terminal.write('\r\n[终端连接已关闭]\r\n')});
+    tab.addEventListener('click',()=>activateConsole(info.id));
+    close.addEventListener('click',event=>{event.stopPropagation();closeTerminal(info.id)});
+    activateConsole(info.id);
+  }catch(error){setConsoleMessage(error.message)}
+  finally{addTerminalButton.disabled=terminalRecords.size>=4;}
+}
+async function closeTerminal(id){
+  const record=terminalRecords.get(id);if(!record)return;
+  record.closing=true;
+  if(record.socket.readyState<2)record.socket.close();
+  fetch(`/api/terminals/${encodeURIComponent(id)}`,{method:'DELETE'}).catch(()=>{});
+  record.terminal.dispose();record.view.remove();record.tab.remove();terminalRecords.delete(id);
+  addTerminalButton.disabled=false;
+  activateConsole('log');
+}
+function fitActiveTerminal(){
+  const record=terminalRecords.get(activeConsole);
+  if(record&&record.view.classList.contains('active'))requestAnimationFrame(()=>fitTerminal(record));
+}
+logTab.addEventListener('click',()=>activateConsole('log'));
+addTerminalButton.addEventListener('click',createTerminal);
+new ResizeObserver(fitActiveTerminal).observe(document.getElementById('consoleView'));
+restoreMonitorWidth();
+activateConsole('log');
+// 页面打开后立即在后台预取监控数据；切换页面时直接使用已填充的 DOM。
+setTimeout(()=>{refreshSystemMetrics();refreshLogFiles()},0);
+</script>
+</body>
+</html>
